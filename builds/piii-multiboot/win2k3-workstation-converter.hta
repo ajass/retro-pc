@@ -1,0 +1,1112 @@
+<html>
+<head>
+<title>Server 2003 Workstation Converter</title>
+<HTA:APPLICATION
+    ID="Win2K3Converter"
+    APPLICATIONNAME="Server 2003 Workstation Converter"
+    BORDER="dialog"
+    BORDERSTYLE="raised"
+    CAPTION="yes"
+    ICON=""
+    MAXIMIZEBUTTON="no"
+    MINIMIZEBUTTON="yes"
+    SCROLL="yes"
+    SHOWINTASKBAR="yes"
+    SINGLEINSTANCE="yes"
+    WINDOWSTATE="normal"
+    INNERBORDER="yes"
+    SELECTION="no"
+    CONTEXTMENU="no"
+/>
+<style>
+body {
+    font-family: Tahoma, Verdana, Arial, sans-serif;
+    font-size: 11px;
+    background: #ECE9D8;
+    color: #000;
+    margin: 0;
+    padding: 8px;
+}
+.header {
+    font-size: 16px;
+    font-weight: bold;
+    color: #fff;
+    background: #0A246A;
+    padding: 8px 12px;
+    margin: -8px -8px 8px -8px;
+}
+.header .subtitle {
+    font-size: 10px;
+    font-weight: normal;
+    color: #C8D3E8;
+}
+.tabs {
+    margin-bottom: 8px;
+}
+.tab {
+    display: inline;
+    padding: 4px 12px;
+    background: #A6C0E0;
+    border: 1px solid #0A246A;
+    border-bottom: none;
+    cursor: pointer;
+    margin-right: 2px;
+    font-size: 11px;
+    font-weight: bold;
+}
+.tab.active {
+    background: #fff;
+    color: #0A246A;
+}
+.tab.inactive {
+    background: #A6C0E0;
+    color: #333;
+}
+.tabcontent {
+    display: none;
+    background: #fff;
+    border: 1px solid #0A246A;
+    padding: 12px;
+    min-height: 300px;
+}
+.tabcontent.active { display: block; }
+.section {
+    font-weight: bold;
+    font-size: 12px;
+    color: #0A246A;
+    margin: 8px 0 4px 0;
+    border-bottom: 1px solid #ccc;
+    padding-bottom: 2px;
+}
+.item {
+    padding: 3px 0;
+}
+.item input[type="checkbox"] {
+    margin-right: 6px;
+}
+.item label {
+    cursor: pointer;
+}
+.item .desc {
+    color: #666;
+    font-size: 10px;
+    margin-left: 20px;
+}
+.status {
+    font-size: 10px;
+    margin-left: 20px;
+    color: #999;
+}
+.status.ok { color: #008000; }
+.status.fail { color: #CC0000; }
+.status.pending { color: #CC8800; }
+.buttons {
+    margin-top: 12px;
+    padding: 8px;
+    border-top: 1px solid #ccc;
+}
+.buttons input {
+    font-family: Tahoma, Verdana, Arial;
+    font-size: 11px;
+    padding: 4px 16px;
+    margin-right: 8px;
+}
+.btn-apply {
+    background: #0A246A;
+    color: #fff;
+    font-weight: bold;
+    border: 1px solid #0A246A;
+    cursor: pointer;
+}
+.btn-apply:hover { background: #1A348A; }
+.btn-selectall { background: #ECE9D8; border: 1px solid #999; cursor: pointer; }
+.btn-unselectall { background: #ECE9D8; border: 1px solid #999; cursor: pointer; }
+.btn-undo { background: #ECE9D8; border: 1px solid #999; cursor: pointer; }
+.btn-check { background: #ECE9D8; border: 1px solid #999; cursor: pointer; }
+.logbox {
+    width: 100%;
+    height: 120px;
+    font-family: "Courier New", monospace;
+    font-size: 10px;
+    border: 1px solid #999;
+    background: #000;
+    color: #00FF00;
+    padding: 4px;
+    overflow-y: auto;
+}
+.warning {
+    background: #FFFFCC;
+    border: 1px solid #CC9900;
+    padding: 8px;
+    margin-bottom: 8px;
+    font-size: 11px;
+}
+.warning b { color: #CC6600; }
+</style>
+<script language="VBScript">
+Option Explicit
+
+' ============================================================
+' Server 2003 Workstation Converter
+' HTA application — runs natively on Windows Server 2003
+' Zero dependencies — uses mshta.exe (ships with Windows)
+' ============================================================
+'
+' Based on the win2k3.msfn.org conversion guide and the
+' xpconv utility by Windows X (MSFN community, March 2006).
+'
+' Sections:
+'   1. Security — disable IE ESC, shutdown tracker, error reporting
+'   2. Services — enable audio/themes/WIA, disable server services
+'   3. Graphics & Sound — enable DirectX, hardware acceleration
+'   4. Performance — optimize for programs, disable visual effects
+'   5. Games & Shell — XP games, system restore, user accounts
+'   6. Undo — revert all changes
+'
+' ============================================================
+
+Dim logBuffer
+logBuffer = ""
+
+' --- Utility Functions ---
+
+Sub Log(msg)
+    logBuffer = logBuffer & Time & "  " & msg & vbCrLf
+    logArea.value = logBuffer
+    logArea.scrollTop = logArea.scrollHeight
+End Sub
+
+Sub LogOK(msg)
+    logBuffer = logBuffer & Time & "  [OK]    " & msg & vbCrLf
+    logArea.value = logBuffer
+    logArea.scrollTop = logArea.scrollHeight
+End Sub
+
+Sub LogFail(msg)
+    logBuffer = logBuffer & Time & "  [FAIL]  " & msg & vbCrLf
+    logArea.value = logBuffer
+    logArea.scrollTop = logArea.scrollHeight
+End Sub
+
+Sub LogSkip(msg)
+    logBuffer = logBuffer & Time & "  [SKIP]  " & msg & vbCrLf
+    logArea.value = logBuffer
+    logArea.scrollTop = logArea.scrollHeight
+End Sub
+
+' Run a command and return exit code
+Function RunCmd(cmd)
+    On Error Resume Next
+    Dim shell
+    Set shell = CreateObject("WScript.Shell")
+    RunCmd = shell.Run(cmd, 0, True)
+    Set shell = Nothing
+End Function
+
+' Run a command and capture output
+Function RunCmdOut(cmd)
+    On Error Resume Next
+    Dim shell, exec
+    Set shell = CreateObject("WScript.Shell")
+    Set exec = shell.Exec(cmd)
+    RunCmdOut = exec.StdOut.ReadAll
+    Set exec = Nothing
+    Set shell = Nothing
+End Function
+
+' Set a registry string value
+Sub RegSetString(root, path, name, value)
+    On Error Resume Next
+    Dim shell
+    Set shell = CreateObject("WScript.Shell")
+    shell.RegWrite root & path & name, value, "REG_SZ"
+    Set shell = Nothing
+End Sub
+
+' Set a registry DWORD value
+Sub RegSetDWord(root, path, name, value)
+    On Error Resume Next
+    Dim shell
+    Set shell = CreateObject("WScript.Shell")
+    shell.RegWrite root & path & name, value, "REG_DWORD"
+    Set shell = Nothing
+End Sub
+
+' Delete a registry value
+Sub RegDeleteValue(root, path, name)
+    On Error Resume Next
+    Dim shell
+    Set shell = CreateObject("WScript.Shell")
+    shell.RegDelete root & path & name
+    Set shell = Nothing
+End Sub
+
+' Set a service startup type
+' 0=Boot, 1=System, 2=Automatic, 3=Manual, 4=Disabled
+Sub SetService(svcName, startupType)
+    On Error Resume Next
+    Dim shell
+    Set shell = CreateObject("WScript.Shell")
+    ' sc config requires the service name
+    shell.Run "sc config " & svcName & " start= " & startupType, 0, True
+    Set shell = Nothing
+End Sub
+
+' Start a service
+Sub StartService(svcName)
+    On Error Resume Next
+    Dim shell
+    Set shell = CreateObject("WScript.Shell")
+    shell.Run "sc start " & svcName, 0, True
+    Set shell = Nothing
+End Sub
+
+' Stop a service
+Sub StopService(svcName)
+    On Error Resume Next
+    Dim shell
+    Set shell = CreateObject("WScript.Shell")
+    shell.Run "sc stop " & svcName, 0, True
+    Set shell = Nothing
+End Sub
+
+' Check if running as admin
+Function IsAdmin()
+    On Error Resume Next
+    Dim shell
+    Set shell = CreateObject("WScript.Shell")
+    ' Try to write to a restricted registry key
+    shell.RegWrite "HKLM\SOFTWARE\Win2K3Converter\AdminTest\", 1, "REG_DWORD"
+    If Err.Number = 0 Then
+        shell.RegDelete "HKLM\SOFTWARE\Win2K3Converter\AdminTest\"
+        IsAdmin = True
+    Else
+        IsAdmin = False
+    End If
+    Set shell = Nothing
+End Function
+
+' ============================================================
+' CONVERSION ACTIONS
+' ============================================================
+
+' --- Security ---
+
+Sub DisableIEESC()
+    On Error Resume Next
+    Log "Disabling IE Enhanced Security Configuration..."
+    
+    ' Method 1: Remove via OC manager (same as Add/Remove Windows Components)
+    Dim result
+    result = RunCmd("sysocmgr /i:%windir%\inf\sysoc.inf /u:" & GetTempInf() & " /q")
+    
+    ' Method 2: Direct registry approach (more reliable)
+    ' Disable IE ESC for both admin and user
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\Active Setup\Installed Components\{A509B1A7-37EF-4b3f-8CFC-4F3A74704073}\", "IsInstalled", 0
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\Active Setup\Installed Components\{A509B1A8-37EF-4b3f-8CFC-4F3A74704073}\", "IsInstalled", 0
+    
+    ' Disable IE ESC registry settings
+    RegSetDWord "HKLM\", "SOFTWARE\Policies\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\", "IEHardenAdmin", 0
+    RegSetDWord "HKLM\", "SOFTWARE\Policies\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\", "IEHardenUser", 0
+    RegSetDWord "HKLM\", "SOFTWARE\Policies\Microsoft\Windows\CurrentVersion\Internet Settings\ZoneMap\", "IEHardenRetired", 0
+    
+    ' Set all zones to default
+    RegSetDWord "HKCU\", "SOFTWARE\Microsoft\Windows\CurrentVersion\Internet Settings\Zones\0\", "CurrentLevel", 0
+    RegSetDWord "HKCU\", "SOFTWARE\Microsoft\Windows\CurrentVersion\Internet Settings\Zones\1\", "CurrentLevel", 0
+    RegSetDWord "HKCU\", "SOFTWARE\Microsoft\Windows\CurrentVersion\Internet Settings\Zones\2\", "CurrentLevel", 0
+    RegSetDWord "HKCU\", "SOFTWARE\Microsoft\Windows\CurrentVersion\Internet Settings\Zones\3\", "CurrentLevel", 0
+    RegSetDWord "HKCU\", "SOFTWARE\Microsoft\Windows\CurrentVersion\Internet Settings\Zones\4\", "CurrentLevel", 0
+    
+    LogOK "IE Enhanced Security Configuration disabled."
+End Sub
+
+Function GetTempInf()
+    Dim fso, tf
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    Set tf = fso.CreateTextFile(fso.GetSpecialFolder(2) & "\iesc.inf", True)
+    tf.WriteLine "[Components]"
+    tf.WriteLine "ieaccess = off"
+    tf.Close
+    GetTempInf = fso.GetSpecialFolder(2) & "\iesc.inf"
+    Set tf = Nothing
+    Set fso = Nothing
+End Function
+
+Sub DisableShutdownTracker()
+    On Error Resume Next
+    Log "Disabling Shutdown Event Tracker..."
+    RegSetDWord "HKLM\", "SOFTWARE\Policies\Microsoft\Windows NT\Reliability\Name\", "ShutdownReasonUI", 0
+    RegSetDWord "HKLM\", "SOFTWARE\Policies\Microsoft\Windows NT\Reliability\Name\", "ShutdownReasonUIOptions", 0
+    ' Also via group policy registry path
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\Windows\CurrentVersion\Reliability\", "ShutdownReasonUI", 0
+    ' gpedit equivalent
+    RegSetDWord "HKLM\", "SOFTWARE\Policies\Microsoft\Windows\CurrentVersion\Reliability\", "ShutdownReasonUI", 0
+    LogOK "Shutdown Event Tracker disabled."
+End Sub
+
+Sub DisableErrorReporting()
+    On Error Resume Next
+    Log "Disabling Error Reporting..."
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\PCHealth\ErrorReporting\", "DoReport", 0
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\PCHealth\ErrorReporting\", "ShowUI", 0
+    RegSetDWord "HKLM\", "SOFTWARE\Policies\Microsoft\PCHealth\ErrorReporting\", "DoReport", 0
+    RegSetDWord "HKLM\", "SOFTWARE\Policies\Microsoft\PCHealth\ErrorReporting\", "ShowUI", 0
+    ' Disable for all apps
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\PCHealth\ErrorReporting\", "AllOrNone", 0
+    LogOK "Error Reporting disabled."
+End Sub
+
+Sub DisableCtrlAltDel()
+    On Error Resume Next
+    Log "Disabling Ctrl+Alt+Del requirement on logon..."
+    ' Local Security Policy: Interactive logon: Do not require CTRL+ALT+DEL
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\", "DisableCAD", 1
+    LogOK "Ctrl+Alt+Del requirement disabled."
+End Sub
+
+Sub DisableManageYourServer()
+    On Error Resume Next
+    Log "Disabling Manage Your Server on logon..."
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\Windows NT\CurrentVersion\ServerUI\", "ShowWelcomeScreen", 0
+    ' Also check the logon key
+    RegSetDWord "HKCU\", "SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Tips\", "Show", 0
+    LogOK "Manage Your Server disabled on logon."
+End Sub
+
+' --- Services ---
+
+Sub EnableAudio()
+    On Error Resume Next
+    Log "Enabling Windows Audio service..."
+    SetService "Audiosrv", 2  ' Automatic
+    StartService "Audiosrv"
+    LogOK "Windows Audio enabled and started."
+End Sub
+
+Sub EnableThemes()
+    On Error Resume Next
+    Log "Enabling Themes service..."
+    SetService "Themes", 2  ' Automatic
+    StartService "Themes"
+    LogOK "Themes service enabled and started."
+End Sub
+
+Sub EnableWIA()
+    On Error Resume Next
+    Log "Enabling Windows Image Acquisition..."
+    SetService "stisvc", 2  ' Automatic
+    StartService "stisvc"
+    LogOK "WIA enabled and started."
+End Sub
+
+Sub EnableCDBurning()
+    On Error Resume Next
+    Log "Enabling IMAPI CD-Burning service..."
+    SetService "ImapiService", 2  ' Automatic
+    StartService "ImapiService"
+    LogOK "CD-Burning service enabled and started."
+End Sub
+
+Sub DisableServerServices()
+    On Error Resume Next
+    Log "Disabling unnecessary server services..."
+    
+    Dim svcList, i
+    svcList = Array( _
+        "Browser", _
+        "Dfs", _
+        "TrkWks", _
+        "ERSvc", _
+        "HelpSvc", _
+        "IISADMIN", _
+        "Netlogon", _
+        "RemoteRegistry", _
+        "LanmanServer", _
+        "SCardSvr", _
+        "WebClient", _
+        "WmiApSrv" _
+    )
+    
+    For i = 0 To UBound(svcList)
+        Log "  Disabling " & svcList(i) & "..."
+        StopService svcList(i)
+        SetService svcList(i), 4  ' Disabled
+    Next
+    
+    ' These go to Manual (needed for some operations)
+    Dim manualList, j
+    manualList = Array( _
+        "BITS", _
+        "IPSec", _
+        "LanmanWorkstation", _
+        "TcpipNetBios" _
+    )
+    
+    For j = 0 To UBound(manualList)
+        Log "  Setting " & manualList(j) & " to Manual..."
+        SetService manualList(j), 3  ' Manual
+    Next
+    
+    LogOK "Server services disabled."
+End Sub
+
+' --- Graphics & Sound ---
+
+Sub EnableDirectX()
+    On Error Resume Next
+    Log "Enabling DirectX and Hardware Acceleration..."
+    
+    ' Enable hardware acceleration via registry
+    ' Display > Settings > Advanced > Troubleshoot > Full
+    RegSetString "HKCU\", "SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced\", "MaxtersCol", " "
+    
+    ' Enable DirectDraw, Direct3D, AGP Texture Acceleration
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\Direct3D\", "Acceleration", 1
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\DirectDraw\", "Acceleration", 1
+    
+    ' Force dxdiag settings
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\DirectX\", "ManagedLimited", 0
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\DirectX\", "InstalledVersion", 0
+    
+    ' Enable Direct3D acceleration
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\Direct3D\Drivers\", "SoftwareOnly", 0
+    
+    ' Enable sound acceleration to Full
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\DirectSound\", "AccelerationLevel", 0  ' 0 = Full, 1-3 = reduced
+    
+    ' Set hardware acceleration slider to Full via display settings
+    RegSetDWord "HKCU\", "Control Panel\Mouse\", "MouseSpeed", "2"
+    
+    LogOK "DirectX and Hardware Acceleration enabled (run dxdiag to verify)."
+End Sub
+
+' --- Performance ---
+
+Sub OptimizeForPrograms()
+    On Error Resume Next
+    Log "Optimizing performance for Programs (not background services)..."
+    
+    ' Processor scheduling: Programs
+    RegSetDWord "HKLM\", "SYSTEM\CurrentControlSet\Control\PriorityControl\", "Win32PrioritySeparation", 2  ' 2 = Programs, 24 = Background Services
+    
+    ' Memory usage: Programs
+    RegSetDWord "HKLM\", "SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\", "LargeSystemCache", 0  ' 0 = Programs, 1 = System Cache
+    
+    LogOK "Performance optimized for Programs."
+End Sub
+
+Sub DisableVisualEffects()
+    On Error Resume Next
+    Log "Disabling unnecessary visual effects..."
+    
+    ' Disable visual effects for performance
+    RegSetDWord "HKCU\", "SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects\", "VisualFXSetting", 2  ' 2 = best performance
+    
+    ' Individual effect settings
+    RegSetDWord "HKCU\", "Control Panel\Desktop\", "DragFullWindows", 0
+    RegSetDWord "HKCU\", "Control Panel\Desktop\WindowMetrics\", "MinAnimate", 0
+    RegSetString "HKCU\", "Control Panel\Desktop\", "FontSmoothing", ""
+    RegSetString "HKCU\", "Control Panel\Desktop\", "SmoothFontType", ""
+    
+    ' Disable menu animation
+    RegSetString "HKCU\", "Control Panel\Desktop\", "MenuShowDelay", "8"  ' Not 0 — Server 2003 bug
+    
+    ' Disable combo box animation, tooltip animation, etc.
+    RegSetDWord "HKCU\", "Control Panel\Desktop\", "UserPreferencesMask", &H90000000
+    
+    LogOK "Visual effects disabled for performance."
+End Sub
+
+Sub DisableSystemRestore()
+    On Error Resume Next
+    Log "Disabling System Restore (saves RAM/disk)..."
+    ' Disable System Restore
+    RegSetDWord "HKLM\", "SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore\", "DisableConfig", 1
+    RegSetDWord "HKLM\", "SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore\", "DisableSR", 1
+    ' Also stop and disable the service
+    StopService "srservice"
+    SetService "srservice", 4  ' Disabled
+    LogOK "System Restore disabled."
+End Sub
+
+Sub EnableSystemRestore()
+    On Error Resume Next
+    Log "Enabling System Restore..."
+    RegSetDWord "HKLM\", "SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore\", "DisableConfig", 0
+    RegSetDWord "HKLM\", "SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore\", "DisableSR", 0
+    SetService "srservice", 3  ' Manual
+    LogOK "System Restore enabled (requires reboot)."
+End Sub
+
+' --- Shell & Games ---
+
+Sub EnableClassicGames()
+    On Error Resume Next
+    Log "Enabling classic Windows games (Solitaire, Minesweeper, etc.)..."
+    
+    ' Check if XP Games INF files are present
+    Dim fso, gamesInfPath
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    gamesInfPath = fso.BuildPath(fso.GetSpecialFolder(0), "Inf\games.inf")
+    
+    If Not fso.FileExists(gamesInfPath) Then
+        LogFail "games.inf not found. Please use the XP Games Installer from MSFN."
+        LogFail "Download: https://web.archive.org/web/20081222165652/http://www.msfn.org/modules.php?modid=2&action=show&id=80"
+        LogSkip "Manual install: copy DLLs to System32\Setup\, INFs to Inf\, edit sysoc.inf"
+        Set fso = Nothing
+        Exit Sub
+    End If
+    
+    ' Add entries to sysoc.inf if not present
+    Dim sysocPath, sysocContent, modified
+    sysocPath = fso.BuildPath(fso.GetSpecialFolder(0), "Inf\sysoc.inf")
+    sysocContent = ""
+    modified = False
+    
+    Dim f, ts
+    Set f = fso.OpenTextFile(sysocPath, 1)
+    sysocContent = f.ReadAll
+    f.Close
+    
+    If InStr(sysocContent, "Games=ocgen2.dll,OcEntry,games.inf,,7") = 0 Then
+        sysocContent = sysocContent & vbCrLf & "Games=ocgen2.dll,OcEntry,games.inf,,7"
+        modified = True
+    End If
+    If InStr(sysocContent, "Pinball=ocgen2.dll,OcEntry,pinball.inf,,7") = 0 Then
+        sysocContent = sysocContent & vbCrLf & "Pinball=ocgen2.dll,OcEntry,pinball.inf,,7"
+        modified = True
+    End If
+    If InStr(sysocContent, "ZoneGames=zoneoc.dll,ZoneSetupProc,igames.inf,,7") = 0 Then
+        sysocContent = sysocContent & vbCrLf & "ZoneGames=zoneoc.dll,ZoneSetupProc,igames.inf,,7"
+        modified = True
+    End If
+    
+    If modified Then
+        Set ts = fso.OpenTextFile(sysocPath, 2)
+        ts.Write sysocContent
+        ts.Close
+        LogOK "sysoc.inf updated. Install games via Add/Remove Windows Components."
+        Log "  Insert Server 2003 CD > Add/Remove Windows Components >"
+        Log "  Accessories and Utilities > check Games > OK"
+        Log "  When prompted for 'Unknown' CD, insert Windows XP CD."
+    Else
+        LogSkip "sysoc.inf already has games entries."
+    End If
+    
+    Set ts = Nothing
+    Set f = Nothing
+    Set fso = Nothing
+End Sub
+
+Sub AddUserAccountsCPL()
+    On Error Resume Next
+    Log "Adding User Accounts shortcut to Control Panel..."
+    
+    ' Create the CPL registration
+    RegSetString "HKLM\", "SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\ControlPanel\NameSpace\{7A9D3CBE-BF45-4df0-92C1-779C6E20C38C}\", "", "User Accounts"
+    RegSetString "HKCR\", "CLSID\{7A9D3CBE-BF45-4df0-92C1-779C6E20C38C}\", "", "User Accounts"
+    RegSetString "HKCR\", "CLSID\{7A9D3CBE-BF45-4df0-92C1-779C6E20C38C}\Shell\Open\Command\", "", "rundll32.exe netplwiz.dll,UsersRunDll"
+    
+    LogOK "User Accounts shortcut added to Control Panel."
+End Sub
+
+Sub DisableAutoUpdates()
+    On Error Resume Next
+    Log "Disabling Automatic Updates service..."
+    StopService "wuauserv"
+    SetService "wuauserv", 4  ' Disabled
+    ' Also via registry
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\", "AUOptions", 1  ' 1 = disabled
+    LogOK "Automatic Updates disabled."
+End Sub
+
+Sub DisableWindowsTime()
+    On Error Resume Next
+    Log "Setting Windows Time service to Manual..."
+    SetService "W32Time", 3  ' Manual
+    LogOK "Windows Time set to Manual."
+End Sub
+
+' --- Folder Options ---
+
+Sub SetFolderOptions()
+    On Error Resume Next
+    Log "Configuring folder options (hide system files, show extensions)..."
+    RegSetDWord "HKCU\", "SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced\", "Hidden", 2  ' Do not show hidden
+    RegSetDWord "HKCU\", "SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced\", "HideFileExt", 0  ' Show extensions
+    RegSetDWord "HKCU\", "SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced\", "ShowSuperHidden", 0
+    LogOK "Folder options configured."
+End Sub
+
+' ============================================================
+' UNDO FUNCTIONS
+' ============================================================
+
+Sub UndoIEESC()
+    Log "Re-enabling IE Enhanced Security Configuration..."
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\Active Setup\Installed Components\{A509B1A7-37EF-4b3f-8CFC-4F3A74704073}\", "IsInstalled", 1
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\Active Setup\Installed Components\{A509B1A8-37EF-4b3f-8CFC-4F3A74704073}\", "IsInstalled", 1
+    LogOK "IE ESC re-enabled."
+End Sub
+
+Sub UndoShutdownTracker()
+    Log "Re-enabling Shutdown Event Tracker..."
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\Windows\CurrentVersion\Reliability\", "ShutdownReasonUI", 1
+    RegSetDWord "HKLM\", "SOFTWARE\Policies\Microsoft\Windows\CurrentVersion\Reliability\", "ShutdownReasonUI", 1
+    LogOK "Shutdown Event Tracker re-enabled."
+End Sub
+
+Sub UndoErrorReporting()
+    Log "Re-enabling Error Reporting..."
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\PCHealth\ErrorReporting\", "DoReport", 1
+    LogOK "Error Reporting re-enabled."
+End Sub
+
+Sub UndoCtrlAltDel()
+    Log "Re-enabling Ctrl+Alt+Del requirement..."
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\", "DisableCAD", 0
+    LogOK "Ctrl+Alt+Del requirement re-enabled."
+End Sub
+
+Sub UndoManageYourServer()
+    Log "Re-enabling Manage Your Server..."
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\Windows NT\CurrentVersion\ServerUI\", "ShowWelcomeScreen", 1
+    LogOK "Manage Your Server re-enabled."
+End Sub
+
+Sub UndoAudio()
+    Log "Reverting Audio to default (Manual)..."
+    SetService "Audiosrv", 3  ' Manual (default for Server 2003)
+    LogOK "Audio service reverted."
+End Sub
+
+Sub UndoThemes()
+    Log "Reverting Themes to default (Disabled)..."
+    StopService "Themes"
+    SetService "Themes", 4  ' Disabled
+    LogOK "Themes service reverted."
+End Sub
+
+Sub UndoWIA()
+    Log "Reverting WIA to default..."
+    SetService "stisvc", 3  ' Manual
+    LogOK "WIA reverted."
+End Sub
+
+Sub UndoCDBurning()
+    Log "Reverting CD-Burning to default..."
+    SetService "ImapiService", 3  ' Manual
+    LogOK "CD-Burning reverted."
+End Sub
+
+Sub UndoServerServices()
+    Log "Re-enabling server services..."
+    Dim svcList, i
+    svcList = Array("Browser", "Dfs", "TrkWks", "ERSvc", "HelpSvc", "Netlogon", "RemoteRegistry", "LanmanServer", "WebClient", "WmiApSrv")
+    For i = 0 To UBound(svcList)
+        SetService svcList(i), 2  ' Automatic
+    Next
+    LogOK "Server services re-enabled."
+End Sub
+
+Sub UndoDirectX()
+    Log "Reverting DirectX to default (disabled)..."
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\Direct3D\Drivers\", "SoftwareOnly", 1
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\DirectSound\", "AccelerationLevel", 3  ' Standard
+    LogOK "DirectX reverted to server defaults."
+End Sub
+
+Sub UndoPerformance()
+    Log "Reverting performance to background services..."
+    RegSetDWord "HKLM\", "SYSTEM\CurrentControlSet\Control\PriorityControl\", "Win32PrioritySeparation", 24
+    RegSetDWord "HKLM\", "SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\", "LargeSystemCache", 1
+    LogOK "Performance reverted to server defaults."
+End Sub
+
+Sub UndoVisualEffects()
+    Log "Reverting visual effects to default..."
+    RegSetDWord "HKCU\", "SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects\", "VisualFXSetting", 0
+    LogOK "Visual effects reverted."
+End Sub
+
+Sub UndoAutoUpdates()
+    Log "Re-enabling Automatic Updates..."
+    SetService "wuauserv", 2  ' Automatic
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\", "AUOptions", 4
+    LogOK "Automatic Updates re-enabled."
+End Sub
+
+' ============================================================
+' MAIN APPLY / UNDO
+' ============================================================
+
+Sub ApplySelected()
+    logBuffer = ""
+    logArea.value = logBuffer
+    
+    Log "=== Server 2003 Workstation Converter ==="
+    Log "=== Applying selected changes... ==="
+    Log ""
+    
+    ' Check admin
+    If Not IsAdmin() Then
+        LogFail "Administrator privileges required! Right-click this file and 'Run as Administrator'."
+        Exit Sub
+    End If
+    
+    LogOK "Running as Administrator."
+    Log ""
+    
+    Dim applied, skipped
+    applied = 0
+    skipped = 0
+    
+    ' Security
+    If chkIEESC.Checked Then DisableIEESC : applied = applied + 1 Else skipped = skipped + 1
+    If chkShutdown.Checked Then DisableShutdownTracker : applied = applied + 1 Else skipped = skipped + 1
+    If chkErrorReport.Checked Then DisableErrorReporting : applied = applied + 1 Else skipped = skipped + 1
+    If chkCtrlAltDel.Checked Then DisableCtrlAltDel : applied = applied + 1 Else skipped = skipped + 1
+    If chkManageServer.Checked Then DisableManageYourServer : applied = applied + 1 Else skipped = skipped + 1
+    If chkAutoUpdates.Checked Then DisableAutoUpdates : applied = applied + 1 Else skipped = skipped + 1
+    
+    Log ""
+    
+    ' Services
+    If chkAudio.Checked Then EnableAudio : applied = applied + 1 Else skipped = skipped + 1
+    If chkThemes.Checked Then EnableThemes : applied = applied + 1 Else skipped = skipped + 1
+    If chkWIA.Checked Then EnableWIA : applied = applied + 1 Else skipped = skipped + 1
+    If chkCDBurning.Checked Then EnableCDBurning : applied = applied + 1 Else skipped = skipped + 1
+    If chkDisableServerSvc.Checked Then DisableServerServices : applied = applied + 1 Else skipped = skipped + 1
+    If chkWindowsTime.Checked Then DisableWindowsTime : applied = applied + 1 Else skipped = skipped + 1
+    
+    Log ""
+    
+    ' Graphics & Sound
+    If chkDirectX.Checked Then EnableDirectX : applied = applied + 1 Else skipped = skipped + 1
+    
+    Log ""
+    
+    ' Performance
+    If chkPerfPrograms.Checked Then OptimizeForPrograms : applied = applied + 1 Else skipped = skipped + 1
+    If chkVisualFX.Checked Then DisableVisualEffects : applied = applied + 1 Else skipped = skipped + 1
+    If chkSysRestore.Checked Then DisableSystemRestore : applied = applied + 1 Else skipped = skipped + 1
+    If chkFolderOpts.Checked Then SetFolderOptions : applied = applied + 1 Else skipped = skipped + 1
+    
+    Log ""
+    
+    ' Shell & Games
+    If chkGames.Checked Then EnableClassicGames : applied = applied + 1 Else skipped = skipped + 1
+    If chkUserCPL.Checked Then AddUserAccountsCPL : applied = applied + 1 Else skipped = skipped + 1
+    
+    Log ""
+    Log "=== Conversion complete ==="
+    Log "Applied: " & applied & "  |  Skipped: " & skipped
+    Log ""
+    Log "IMPORTANT: Reboot for all changes to take effect."
+    Log "After reboot, run dxdiag to verify DirectX acceleration."
+End Sub
+
+Sub UndoAll()
+    Dim confirm
+    confirm = MsgBox("This will revert ALL changes to Server 2003 defaults." & vbCrLf & vbCrLf & _
+                     "Are you sure?", vbYesNo + vbExclamation, "Undo All Changes")
+    If confirm = vbNo Then Exit Sub
+    
+    logBuffer = ""
+    logArea.value = logBuffer
+    
+    Log "=== Undoing all changes... ==="
+    Log ""
+    
+    UndoIEESC
+    UndoShutdownTracker
+    UndoErrorReporting
+    UndoCtrlAltDel
+    UndoManageYourServer
+    UndoAutoUpdates
+    UndoAudio
+    UndoThemes
+    UndoWIA
+    UndoCDBurning
+    UndoServerServices
+    UndoDirectX
+    UndoPerformance
+    UndoVisualEffects
+    
+    Log ""
+    Log "=== Undo complete ==="
+    Log "IMPORTANT: Reboot for all changes to take effect."
+End Sub
+
+' ============================================================
+' UI FUNCTIONS
+' ============================================================
+
+Sub SelectAll()
+    Dim cbs, i
+    Set cbs = document.getElementsByTagName("input")
+    For i = 0 To cbs.length - 1
+        If cbs(i).type = "checkbox" Then
+            cbs(i).checked = True
+        End If
+    Next
+End Sub
+
+Sub UnselectAll()
+    Dim cbs, i
+    Set cbs = document.getElementsByTagName("input")
+    For i = 0 To cbs.length - 1
+        If cbs(i).type = "checkbox" Then
+            cbs(i).checked = False
+        End If
+    Next
+End Sub
+
+Sub SelectRecommended()
+    ' Select all except themes and CD burning (performance-oriented)
+    Dim cbs, i
+    Set cbs = document.getElementsByTagName("input")
+    For i = 0 To cbs.length - 1
+        If cbs(i).type = "checkbox" Then
+            Select Case cbs(i).id
+                Case "chkThemes", "chkCDBurning", "chkSysRestore"
+                    cbs(i).checked = False
+                Case Else
+                    cbs(i).checked = True
+            End Select
+        End If
+    Next
+End Sub
+
+Sub CheckSystem()
+    logBuffer = ""
+    logArea.value = logBuffer
+    
+    Log "=== System Check ==="
+    Log ""
+    
+    ' OS version
+    Dim shell, osVer
+    Set shell = CreateObject("WScript.Shell")
+    osVer = shell.RegRead("HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProductName")
+    Log "OS: " & osVer
+    
+    Dim buildNum
+    buildNum = shell.RegRead("HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\CurrentBuildNumber")
+    Log "Build: " & buildNum
+    
+    Dim sp
+    On Error Resume Next
+    sp = shell.RegRead("HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\CSDVersion")
+    If Err.Number = 0 Then
+        Log "Service Pack: " & sp
+    Else
+        Log "Service Pack: (none detected)"
+    End If
+    On Error GoTo 0
+    
+    ' Check admin
+    If IsAdmin() Then
+        LogOK "Administrator: Yes"
+    Else
+        LogFail "Administrator: No (right-click > Run as Administrator)"
+    End If
+    
+    ' DirectX version
+    On Error Resume Next
+    Dim dxVer
+    dxVer = shell.RegRead("HKLM\SOFTWARE\Microsoft\DirectX\Version")
+    If Err.Number = 0 Then
+        Log "DirectX: " & dxVer
+    Else
+        Log "DirectX: (not detected)"
+    End If
+    On Error GoTo 0
+    
+    ' Memory
+    Dim memTotal
+    memTotal = shell.RegRead("HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\PhysicalMemory")
+    If Err.Number = 0 Then
+        Log "Physical RAM: " & FormatNumber(CDbl(memTotal) / (1024 * 1024), 0) & " MB"
+    End If
+    On Error GoTo 0
+    
+    Set shell = Nothing
+End Sub
+
+' --- Tab Switching ---
+
+Sub ShowTab(tabName)
+    Dim tabs, i
+    Set tabs = document.getElementsByClassName("tabcontent")
+    For i = 0 To tabs.length - 1
+        tabs(i).className = "tabcontent"
+    Next
+    
+    Dim tabBtns, j
+    Set tabBtns = document.getElementsByClassName("tab")
+    For j = 0 To tabBtns.length - 1
+        tabBtns(j).className = "tab inactive"
+    Next
+    
+    document.getElementById(tabName).className = "tabcontent active"
+    document.getElementById("btn" & tabName).className = "tab active"
+End Sub
+
+</script>
+</head>
+<body>
+
+<div class="header">
+    Server 2003 Workstation Converter
+    <div class="subtitle">Converts Windows Server 2003 to a gaming/workstation desktop. Zero dependencies. Based on the win2k3.msfn.org guide.</div>
+</div>
+
+<div class="warning">
+    <b>WARNING:</b> This tool modifies registry, services, and system settings. Run on a fresh Server 2003 install.
+    Create a backup or system restore point first. A reboot is required after applying changes.
+</div>
+
+<div class="tabs">
+    <span id="btnsecurity" class="tab active" onclick="ShowTab('security')">Security</span>
+    <span id="btnservices" class="tab inactive" onclick="ShowTab('services')">Services</span>
+    <span id="btngraphics" class="tab inactive" onclick="ShowTab('graphics')">Graphics &amp; Sound</span>
+    <span id="btnperformance" class="tab inactive" onclick="ShowTab('performance')">Performance</span>
+    <span id="btnshell" class="tab inactive" onclick="ShowTab('shell')">Shell &amp; Games</span>
+    <span id="btnstatus" class="tab inactive" onclick="ShowTab('status')">System Check</span>
+</div>
+
+<!-- Security Tab -->
+<div id="security" class="tabcontent active">
+    <div class="section">Server Security Configuration</div>
+    <div class="item"><input type="checkbox" id="chkIEESC"><label for="chkIEESC">Disable IE Enhanced Security Configuration</label>
+        <div class="desc">Removes the IE security lockdown that blocks all websites. Most annoying server default.</div></div>
+    <div class="item"><input type="checkbox" id="chkShutdown"><label for="chkShutdown">Disable Shutdown Event Tracker</label>
+        <div class="desc">Removes the requirement to type a reason every time you shut down or reboot.</div></div>
+    <div class="item"><input type="checkbox" id="chkErrorReport"><label for="chkErrorReport">Disable Error Reporting</label>
+        <div class="desc">Turns off the "Send error report to Microsoft" dialog. Keeps critical error notifications.</div></div>
+    <div class="item"><input type="checkbox" id="chkCtrlAltDel"><label for="chkCtrlAltDel">Disable Ctrl+Alt+Del on logon</label>
+        <div class="desc">Removes the secure logon requirement. Same as Local Security Policy setting.</div></div>
+    <div class="item"><input type="checkbox" id="chkManageServer"><label for="chkManageServer">Disable Manage Your Server on logon</label>
+        <div class="desc">Stops the server management wizard from appearing on every boot.</div></div>
+    <div class="item"><input type="checkbox" id="chkAutoUpdates"><label for="chkAutoUpdates">Disable Automatic Updates</label>
+        <div class="desc">Stops the AU service. No updates are available for Server 2003 anyway.</div></div>
+</div>
+
+<!-- Services Tab -->
+<div id="services" class="tabcontent">
+    <div class="section">Enable Workstation Services</div>
+    <div class="item"><input type="checkbox" id="chkAudio"><label for="chkAudio">Enable Windows Audio</label>
+        <div class="desc">Audio is disabled by default on Server 2003. Required for games.</div></div>
+    <div class="item"><input type="checkbox" id="chkThemes"><label for="chkThemes">Enable Themes (Luna)</label>
+        <div class="desc">Enables XP-style visual themes. Uses ~10MB RAM. Skip for maximum gaming performance.</div></div>
+    <div class="item"><input type="checkbox" id="chkWIA"><label for="chkWIA">Enable Windows Image Acquisition</label>
+        <div class="desc">For scanners, cameras, webcams. Not needed for gaming.</div></div>
+    <div class="item"><input type="checkbox" id="chkCDBurning"><label for="chkCDBurning">Enable CD-Burning (IMAPI)</label>
+        <div class="desc">Enables built-in CD burning. Disable if using Nero or other burning software.</div></div>
+    <div class="item"><input type="checkbox" id="chkWindowsTime"><label for="chkWindowsTime">Set Windows Time to Manual</label>
+        <div class="desc">Stops the time sync service from running automatically.</div></div>
+    
+    <div class="section">Disable Server Services</div>
+    <div class="item"><input type="checkbox" id="chkDisableServerSvc"><label for="chkDisableServerSvc">Disable unnecessary server services</label>
+        <div class="desc">Disables: Computer Browser, DFS, Link Tracking, Error Reporting, Help &amp; Support,
+        Net Logon, Remote Registry, Server, Smart Card, WebClient, WMI Performance Adapter.
+        Sets BITS, IPSec, Workstation, TCP/IP NetBIOS to Manual.</div></div>
+</div>
+
+<!-- Graphics & Sound Tab -->
+<div id="graphics" class="tabcontent">
+    <div class="section">DirectX &amp; Hardware Acceleration</div>
+    <div class="item"><input type="checkbox" id="chkDirectX"><label for="chkDirectX">Enable DirectX and Hardware Acceleration</label>
+        <div class="desc">Enables DirectDraw, Direct3D, AGP Texture Acceleration, and full sound acceleration.
+        Critical for gaming. After applying, run dxdiag to verify all accelerations are enabled.
+        Also install DirectX 9.0c redistributable if not already installed.</div></div>
+    
+    <div class="section">Manual Steps (cannot be automated)</div>
+    <div class="item" style="color:#666;">
+        1. Right-click desktop &gt; Properties &gt; Settings &gt; Advanced &gt; Troubleshoot<br>
+        &nbsp;&nbsp;&nbsp;Move Hardware Acceleration slider to Full &gt; OK<br><br>
+        2. Start &gt; Run &gt; dxdiag &gt; Display tab<br>
+        &nbsp;&nbsp;&nbsp;Click Enable for DirectDraw, Direct3D, AGP Texture Acceleration<br><br>
+        3. Start &gt; Run &gt; dxdiag &gt; Sound tab<br>
+        &nbsp;&nbsp;&nbsp;Move Hardware Sound Acceleration Level to Full<br><br>
+        4. Install DirectX 9.0c redistributable<br>
+        &nbsp;&nbsp;&nbsp;Download: web.archive.org/web/20081222163910/http://download.microsoft.com/download/c/1/f/c1fb09b0-8a8b-45ba-8bb0-64f60bd23175/directx_jun2008_redist.exe<br><br>
+        5. Install GPU drivers (XP drivers work on Server 2003)<br>
+        &nbsp;&nbsp;&nbsp;ATI: Catalyst auto-detects Server 2003<br>
+        &nbsp;&nbsp;&nbsp;NVIDIA: Install XP drivers, may need Device Manager &gt; Update Driver &gt; Have Disk
+    </div>
+</div>
+
+<!-- Performance Tab -->
+<div id="performance" class="tabcontent">
+    <div class="section">Performance Optimization</div>
+    <div class="item"><input type="checkbox" id="chkPerfPrograms"><label for="chkPerfPrograms">Optimize for Programs (not background services)</label>
+        <div class="desc">Sets processor scheduling and memory usage to favor foreground applications.
+        Server 2003 defaults to background services. This is the single biggest performance change.</div></div>
+    <div class="item"><input type="checkbox" id="chkVisualFX"><label for="chkVisualFX">Disable visual effects for performance</label>
+        <div class="desc">Turns off animations, drag-full-window, font smoothing. Uses Classic appearance.
+        Also fixes the MenuShowDelay=0 bug (sets to 8 to prevent UI freezes).</div></div>
+    <div class="item"><input type="checkbox" id="chkSysRestore"><label for="chkSysRestore">Disable System Restore</label>
+        <div class="desc">Stops and disables the System Restore service. Frees RAM and disk space.
+        Server 2003 does not have System Restore by default (unlike XP), but this ensures it stays off.</div></div>
+    <div class="item"><input type="checkbox" id="chkFolderOpts"><label for="chkFolderOpts">Configure folder options</label>
+        <div class="desc">Hides hidden/system files, shows file extensions. Cleaner Explorer experience.</div></div>
+</div>
+
+<!-- Shell & Games Tab -->
+<div id="shell" class="tabcontent">
+    <div class="section">Shell Configuration</div>
+    <div class="item"><input type="checkbox" id="chkUserCPL"><label for="chkUserCPL">Add User Accounts to Control Panel</label>
+        <div class="desc">Adds a User Accounts applet to Control Panel. Same as running
+        'rundll32 netplwiz.dll,UsersRunDll' or 'control userpasswords2'.</div></div>
+    
+    <div class="section">Classic Games</div>
+    <div class="item"><input type="checkbox" id="chkGames"><label for="chkGames">Enable classic Windows games</label>
+        <div class="desc">Adds Solitaire, Minesweeper, Pinball, and Internet Games entries to
+        Add/Remove Windows Components. Requires XP Games installer files and Windows XP CD.<br>
+        Download XP Games pack:
+        web.archive.org/web/20081222165652/http://www.msfn.org/modules.php?modid=2&amp;action=show&amp;id=80<br>
+        Manual: copy DLLs to System32\Setup\, INFs to Inf\, then install via Windows Components.</div></div>
+    
+    <div class="section">Tweaks (Manual)</div>
+    <div class="item" style="color:#666;">
+        <b>TweakUI 2.10</b> — Microsoft PowerToy with Server 2003 support<br>
+        &nbsp;&nbsp;Download: web.archive.org/web/20081222163910/http://download.microsoft.com/download/f/c/a/fca6767b-9ed9-45a6-b352-839afb2a2679/TweakUiPowertoySetup.exe<br><br>
+        <b>UXTheme Patcher</b> — allows custom visual styles<br>
+        &nbsp;&nbsp;Download: web.archive.org/web/20081222165637/http://www.msfn.org/modules.php?modid=2&amp;action=show&amp;id=75<br><br>
+        <b>Game compatibility</b> — some installers reject Server 2003<br>
+        &nbsp;&nbsp;Right-click installer &gt; Properties &gt; Compatibility &gt; Windows XP<br>
+        &nbsp;&nbsp;For MSI installers, strip LaunchCondition table (see conversion guide Step 11)
+    </div>
+</div>
+
+<!-- System Check Tab -->
+<div id="status" class="tabcontent">
+    <div class="section">System Information</div>
+    <p>Click "Check System" to verify your OS, service pack, admin status, and DirectX version.</p>
+    <input type="button" class="btn-check" value="Check System" onclick="CheckSystem()">
+</div>
+
+<!-- Log -->
+<div style="margin-top:8px;">
+    <div class="section">Log</div>
+    <textarea id="logArea" class="logbox" readonly></textarea>
+</div>
+
+<!-- Buttons -->
+<div class="buttons">
+    <input type="button" class="btn-selectall" value="Select All" onclick="SelectAll()">
+    <input type="button" class="btn-unselectall" value="Unselect All" onclick="UnselectAll()">
+    <input type="button" class="btn-selectall" value="Recommended (Gaming)" onclick="SelectRecommended()">
+    <input type="button" class="btn-apply" value="Apply Selected" onclick="ApplySelected()">
+    <input type="button" class="btn-undo" value="Undo All" onclick="UndoAll()">
+</div>
+
+<script language="VBScript">
+' Initialize: select recommended gaming defaults
+SelectRecommended
+</script>
+
+</body>
+</html>

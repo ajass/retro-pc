@@ -29,6 +29,27 @@ Use nLite to create a custom install ISO that strips server components and bakes
 
 ---
 
+## Quick Conversion: HTA Converter Tool
+
+Before doing the manual steps below, consider using the included HTA converter application:
+
+**File:** `win2k3-workstation-converter.hta` (in this same directory)
+
+A zero-dependency HTML Application that runs natively on Server 2003 via mshta.exe. Provides a GUI with checkboxes for each conversion step — security, services, DirectX, performance, games, and shell tweaks. Includes "Select All", "Recommended (Gaming)", and "Undo All" buttons.
+
+**Usage:**
+1. Copy `win2k3-workstation-converter.hta` to the Server 2003 machine
+2. Right-click > Run as Administrator (or double-click if already admin)
+3. Check the boxes you want to apply (or click "Recommended (Gaming)")
+4. Click "Apply Selected"
+5. Reboot
+6. Run dxdiag to verify DirectX acceleration is enabled
+7. Manually set hardware acceleration slider to Full (see Step 6 below)
+
+The HTA handles everything the manual guide covers except the hardware acceleration slider (that requires the Display control panel UI) and GPU driver installation. Use the manual steps below for anything the HTA does not cover or for reference.
+
+---
+
 ## Manual Conversion: Step by Step
 
 ### Step 1: Disable Manage Your Server Page
