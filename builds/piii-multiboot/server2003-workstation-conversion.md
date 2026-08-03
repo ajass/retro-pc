@@ -1,7 +1,54 @@
 # Windows Server 2003 → Gaming Workstation Conversion Guide
 
-> Sources: win2k3.msfn.org (original guide, archived), overclock.net, hardforum.com, pravinmohite.wordpress.com, msfn.org, windowsworkstation.com (GitHub: pauljrowland/TheWindowsWorkstationProject), prawaretech.com
-> Date: 2026-07-09 | Updated: 2026-08-02 — added MSFN helper utilities and original source links
+> Sources: win2k3.msfn.org (original guide, archived), overclock.net, hardforum.com, pravinmohite.wordpress.com, msfn.org, windowsworkstation.com (GitHub: pauljrowland/TheWindowsWorkstationProject), prawaretech.com, xpforums.com, bryanwilhite.github.io
+> Date: 2026-07-09 | Updated: 2026-08-02 — added MSFN helper utilities, original source links, HTA converter tool, DirectX troubleshooting
+
+## Build Status (as of 2026-08-02)
+
+- OS: Windows Server 2003 installed and activated
+- HTA converter: applied (security, services, performance, shell — all working)
+- GPU: Radeon 9550 128MB AGP, Catalyst 6.11 display driver only
+- Device Manager: shows "Radeon 9550" correctly (both primary and secondary)
+- Hardware acceleration slider: set to Full (Display Properties > Settings > Advanced > Troubleshoot)
+- DirectX 9.0c: installed and confirmed
+- dxdiag Display tab: all three Enable buttons (DirectDraw, Direct3D, AGP Texture) are GREYED OUT
+- dxdiag Notes: "No problems found" but "Direct3D functionality not available"
+- OpenGL: not tested yet
+
+### UNRESOLVED: Direct3D HAL not registered
+
+The HTA sets Acceleration.Level=5 and DirectDraw/Direct3D/AGPTexture registry values via WMI StdRegProv on the display driver's Video\<GUID>\0000 key. The registry writes succeed (confirmed in HTA log). But dxdiag still shows all three acceleration buttons greyed out with "Direct3D functionality not available."
+
+This is NOT an acceleration toggle problem — it is a Direct3D HAL driver registration problem. The Catalyst 6.11 setup.exe installs the 2D display driver (Device Manager shows the card correctly) but does not register the Direct3D HAL with DirectX on Server 2003.
+
+### Things tried that did NOT fix it:
+1. HTA registry approach (Acceleration.Level=5, DirectDraw=0, Direct3D=0, AGPTexture=0) — registry writes confirmed but no effect on dxdiag
+2. Hardware acceleration slider set to Full manually — no effect
+3. Reinstalling Catalyst 6.11 display driver only — no effect
+4. Device Manager > Update Driver > Have Disk > pointing to Catalyst INF — no effect
+5. Rebooting after each change — no effect
+
+### Things to try next:
+1. **Full Catalyst uninstall + reinstall** — uninstall the current driver completely via Add/Remove Programs, reboot, then run the full Catalyst 6.11 setup.exe (not just display driver). The full package may include the DirectX HAL registration step that the display-only install skips.
+2. **Try a different Catalyst version** — Catalyst 6.5 or 6.2 are known to work better with Server 2003. The XPForums thread on this exact issue mentions v6.5 as a known-good version.
+3. **Try the Omega driver variant** — Omega drivers are modified Catalyst drivers that sometimes handle Server 2003 detection differently. Note: one EmuTalk thread suggests Omega may have issues, recommended switching to official Catalyst 6.5.
+4. **Check if ati3duag.dll and ati2dvag.dll are present** — these are the Direct3D and DirectDraw HAL driver DLLs. Search C:\Windows\System32\ for them. If missing, the 3D driver was never installed.
+5. **Manual DirectX driver registration** — check if the display driver INF has a DirectX HAL section. The Catalyst INF should have entries that register the 3D HAL via the DirectX registry path HKLM\SOFTWARE\Microsoft\Direct3D\Drivers. If these are missing, the INF may need editing or a different driver package.
+6. **Check the registry for Direct3D HAL** — run regedit and navigate to HKLM\SOFTWARE\Microsoft\Direct3D\Drivers. There should be an entry for the Radeon 9550's 3D driver DLL. If this key is empty or missing the ATI entry, the HAL is not registered.
+7. **Try DXDIAG in safe mode** — not useful, but check if the issue is a driver conflict.
+8. **Consider switching to XP instead of Server 2003** — if the Direct3D HAL cannot be registered, the whole point of using Server 2003 for gaming is lost. XP works with this card out of the box. The performance difference on a PIII 500MHz is marginal.
+
+### Reference threads:
+- XPForums: "Not able to get Direct3D acceleration under Server 2003" — https://www.xpforums.com/threads/not-able-to-get-direct3d-acceleration-under-server-2003.934739/
+  - User had identical problem (slider at Full, Direct3D not available)
+  - User's fix: "I just had to enable DirectDraw, which enabled DirectX"
+  - This suggests DirectDraw Enable button may need to be clickable first, then it unlocks Direct3D
+  - In our case, ALL three buttons are greyed out, so this fix did not apply
+- Funky KB: https://bryanwilhite.github.io/the-funky-knowledge-base/entry/kb2076071626/
+  - Confirms the standard MSFN sequence (slider to Full, then dxdiag Enable)
+  - References Larry Samuels' unofficial Server 2003 FAQ
+
+---
 
 ## Why Server 2003 Instead of XP
 
