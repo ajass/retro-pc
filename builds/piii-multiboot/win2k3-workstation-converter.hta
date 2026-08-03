@@ -457,134 +457,88 @@ Sub EnableDirectX()
     Log "Enabling DirectX and Hardware Acceleration..."
     
     ' --- 1. Set hardware acceleration to Full via display driver registry ---
-    ' The hardware acceleration slider in Display Properties writes to
-    ' the display driver's registry key. On Server 2003 the default is
-    ' "None" (level 0). We need "Full" (level 5).
+    ' The hardware acceleration slider writes to Acceleration.Level under
+    ' the display driver's Video\<GUID>\0000 registry key.
+    ' On Server 2003 the default is 0 (None). We need 5 (Full).
     '
-    ' The key is under HKLM\SYSTEM\CurrentControlSet\Control\Video\<GUID>\0000
-    ' but the GUID varies per driver. We also set the global override.
+    ' We use WMI StdRegProv to enumerate registry keys directly — no temp
+    ' files, no regedit export. More reliable on Server 2003.
     
-    Dim shell, fso, wmi, query, items, item, videoKey
-    Set shell = CreateObject("WScript.Shell")
-    Set fso = CreateObject("Scripting.FileSystemObject")
+    Dim wmiReg, videoSubkeys, subkey, guidFound
+    Const HKEY_LOCAL_MACHINE = &H80000002
     
-    ' Method 1: Set acceleration level via the global DirectX override
-    ' HKLM\SOFTWARE\Microsoft\DirectDraw\ForceEmulation = 0 (no emulation)
-    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\DirectDraw\", "ForceEmulation", 0
-    
-    ' Method 2: Set via the Display driver registry path
-    ' Enumerate display adapter keys under Control\Video
-    On Error Resume Next
-    Dim baseKey, subKeys, subKey, accelLevel, guidFound
-    baseKey = "HKLM\SYSTEM\CurrentControlSet\Control\Video\"
-    
-    ' Try to find the active display adapter by reading the DeviceMap
-    Dim displayKey
-    On Error Resume Next
-    displayKey = shell.RegRead("HKLM\SYSTEM\CurrentControlSet\Control\Video\")
-    ' Can't enumerate via WshShell, so try WMI instead
-    
-    ' Method 3: Use WMI to find the display adapter and set its registry
-    Dim wmiSvc
-    Set wmiSvc = GetObject("winmgmts:\\.\root\cimv2")
-    query = "SELECT * FROM Win32_VideoController"
-    Set items = wmiSvc.ExecQuery(query)
+    Set wmiReg = GetObject("winmgmts:\\.\root\default:StdRegProv")
     
     guidFound = False
-    For Each item In items
-        Dim pnpID, driverKey
-        pnpID = item.PNPDeviceID
-        Log "  Found display adapter: " & item.Name
-        
-        ' The Video registry key GUID is in HKLM\SYSTEM\CurrentControlSet\Control\Video
-        ' We need to find which subkey matches this adapter.
-        ' Try the approach of setting all Video\<GUID>\0000 keys
-    Next
     
-    ' Method 4: Enumerate all Video subkeys and set Acceleration.Level on active ones
-    ' This is the most reliable approach - set it on all Video subkeys that have
-    ' a "Device Description" value (meaning they are real display adapters)
-    Dim regFile, regPath
-    regPath = fso.GetSpecialFolder(2) & "\dx_accel.reg"
-    Set regFile = fso.CreateTextFile(regPath, True)
+    ' Enumerate all subkeys under HKLM\SYSTEM\CurrentControlSet\Control\Video
+    wmiReg.EnumKey HKEY_LOCAL_MACHINE, "SYSTEM\CurrentControlSet\Control\Video", videoSubkeys
     
-    ' Export the Video registry tree so we can find the GUIDs
-    shell.Run "regedit /e """ & regPath & """ HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Video", 0, True
-    
-    Dim regContent, matches, match, guid
-    regContent = ""
-    If fso.FileExists(regPath) Then
-        Dim tf
-        Set tf = fso.OpenTextFile(regPath, 1)
-        regContent = tf.ReadAll
-        tf.Close
+    If IsArray(videoSubkeys) Then
+        For Each subkey In videoSubkeys
+            ' Only process GUID-style keys (they start with {)
+            If Left(subkey, 1) = "{" Then
+                ' Check if this subkey has a 0000 child key
+                Dim childKeys, has0000
+                has0000 = False
+                wmiReg.EnumKey HKEY_LOCAL_MACHINE, "SYSTEM\CurrentControlSet\Control\Video\" & subkey, childKeys
+                If IsArray(childKeys) Then
+                    Dim ck
+                    For Each ck In childKeys
+                        If ck = "0000" Then has0000 = True
+                    Next
+                End If
+                
+                If has0000 Then
+                    Dim keyPath
+                    keyPath = "SYSTEM\CurrentControlSet\Control\Video\" & subkey & "\0000"
+                    
+                    ' Read the Device Description to confirm it is a display adapter
+                    Dim descValue
+                    wmiReg.GetStringValue HKEY_LOCAL_MACHINE, keyPath, "Device Description", descValue
+                    If Err.Number = 0 And Not IsNull(descValue) Then
+                        Log "  Found: " & descValue & "  (" & subkey & ")"
+                        
+                        ' Set Acceleration.Level = 5 (Full)
+                        wmiReg.SetDWORDValue HKEY_LOCAL_MACHINE, keyPath, "Acceleration.Level", 5
+                        
+                        ' Set DirectDraw, Direct3D, AGPTexture to 0 (enabled)
+                        wmiReg.SetDWORDValue HKEY_LOCAL_MACHINE, keyPath, "DirectDraw", 0
+                        wmiReg.SetDWORDValue HKEY_LOCAL_MACHINE, keyPath, "Direct3D", 0
+                        wmiReg.SetDWORDValue HKEY_LOCAL_MACHINE, keyPath, "AGPTexture", 0
+                        
+                        guidFound = True
+                    End If
+                    Err.Clear
+                End If
+            End If
+        Next
     End If
     
-    ' Parse GUIDs from the registry export
-    Dim regEx, matchColl
-    Set regEx = New RegExp
-    regEx.Global = True
-    regEx.IgnoreCase = True
-    regEx.Pattern = "\[HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Video\\\{[^\}]+\}\\0000\]"
-    
-    Set matchColl = regEx.Execute(regContent)
-    For Each match In matchColl
-        Dim fullKey
-        fullKey = match.Value
-        ' Extract just the GUID portion
-        Dim guidStart, guidEnd
-        guidStart = InStr(fullKey, "{")
-        guidEnd = InStr(fullKey, "}")
-        guid = Mid(fullKey, guidStart, guidEnd - guidStart + 1)
-        
-        Log "  Setting acceleration on Video\" & guid & "\0000..."
-        
-        ' Set Acceleration.Level = 5 (Full)
-        ' This is what the Troubleshoot slider writes
-        RegSetDWord "HKLM\", "SYSTEM\CurrentControlSet\Control\Video\" & guid & "\0000\", "Acceleration.Level", 5
-        
-        ' Also set the DXDiag override values
-        ' These force dxdiag to show acceleration as enabled
-        RegSetDWord "HKLM\", "SYSTEM\CurrentControlSet\Control\Video\" & guid & "\0000\", "DirectDraw", 0  ' 0 = enabled
-        RegSetDWord "HKLM\", "SYSTEM\CurrentControlSet\Control\Video\" & guid & "\0000\", "Direct3D", 0   ' 0 = enabled
-        RegSetDWord "HKLM\", "SYSTEM\CurrentControlSet\Control\Video\" & guid & "\0000\", "AGPTexture", 0 ' 0 = enabled
-        
-        guidFound = True
-    Next
-    
-    ' Clean up temp file
-    If fso.FileExists(regPath) Then
-        fso.DeleteFile regPath
-    End If
+    ' Also set the global DirectDraw override
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\DirectDraw\", "ForceEmulation", 0
     
     If Not guidFound Then
-        LogSkip "Could not find display adapter GUID via registry export."
+        LogSkip "Could not find display adapter GUID via WMI."
         Log "  Please set manually: Desktop > Properties > Settings >"
         Log "  Advanced > Troubleshoot > move slider to Full > OK"
     End If
     
     ' --- 2. Force DirectX acceleration via DxDiag override registry keys ---
-    ' These are the keys that dxdiag reads to determine acceleration state
-    ' When greyed out in dxdiag, these values are often set to disable
     RegSetDWord "HKLM\", "SOFTWARE\Microsoft\DirectDraw\MostRecentApplication\", "DDWasDisabled", 0
     RegSetDWord "HKLM\", "SOFTWARE\Microsoft\Direct3D\MostRecentApplication\", "D3DWasDisabled", 0
-    
-    ' Remove any forced disable
     RegDeleteValue "HKLM\", "SOFTWARE\Microsoft\DirectDraw\", "Emulation"
     RegDeleteValue "HKLM\", "SOFTWARE\Microsoft\Direct3D\Drivers\", "SoftwareOnly"
-    
-    ' --- 3. Enable DirectDraw and Direct3D in the DirectX override ---
-    ' These are per-user DxDiag settings that can override the system defaults
     RegSetDWord "HKCU\", "SOFTWARE\Microsoft\DirectDraw\", "Emulation", 0
     RegSetDWord "HKCU\", "SOFTWARE\Microsoft\Direct3D\", "Emulation", 0
     
-    ' --- 4. Enable sound acceleration to Full ---
-    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\DirectSound\", "AccelerationLevel", 0  ' 0 = Full
+    ' --- 3. Enable sound acceleration to Full ---
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\DirectSound\", "AccelerationLevel", 0
     RegSetDWord "HKCU\", "SOFTWARE\Microsoft\DirectSound\", "AccelerationLevel", 0
     
-    ' --- 5. Ensure DirectX is not in Safe Mode ---
-    ' HKLM\SOFTWARE\Microsoft\DirectX\InstalledVersion should be >= 4.09.0000.0904 for DX9
-    Dim dxVer
+    ' --- 4. Check DirectX version ---
+    Dim shell, dxVer
+    Set shell = CreateObject("WScript.Shell")
     On Error Resume Next
     dxVer = shell.RegRead("HKLM\SOFTWARE\Microsoft\DirectX\Version")
     If Err.Number = 0 Then
@@ -598,9 +552,7 @@ Sub EnableDirectX()
         LogSkip "Could not read DirectX version."
     End If
     On Error GoTo 0
-    
     Set shell = Nothing
-    Set fso = Nothing
     
     LogOK "DirectX registry settings applied."
     Log "  IMPORTANT: Also do this manually (HTA cannot access the slider):"
@@ -841,47 +793,46 @@ End Sub
 
 Sub UndoDirectX()
     Log "Reverting DirectX to default (disabled)..."
-    Dim shell, fso, regPath, regContent, regEx, matchColl, match
-    Set shell = CreateObject("WScript.Shell")
-    Set fso = CreateObject("Scripting.FileSystemObject")
+    Dim wmiReg, videoSubkeys, subkey
+    Const HKEY_LOCAL_MACHINE = &H80000002
     
-    ' Find and revert all Video GUID acceleration levels
-    regPath = fso.GetSpecialFolder(2) & "\dx_undo.reg"
-    shell.Run "regedit /e """ & regPath & """ HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Video", 0, True
+    Set wmiReg = GetObject("winmgmts:\\.\root\default:StdRegProv")
     
-    If fso.FileExists(regPath) Then
-        Dim tf
-        Set tf = fso.OpenTextFile(regPath, 1)
-        regContent = tf.ReadAll
-        tf.Close
-        
-        Set regEx = New RegExp
-        regEx.Global = True
-        regEx.IgnoreCase = True
-        regEx.Pattern = "\[HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Video\\\{[^\}]+\}\\0000\]"
-        
-        Set matchColl = regEx.Execute(regContent)
-        For Each match In matchColl
-            Dim fullKey, guidStart, guidEnd, guid
-            fullKey = match.Value
-            guidStart = InStr(fullKey, "{")
-            guidEnd = InStr(fullKey, "}")
-            guid = Mid(fullKey, guidStart, guidEnd - guidStart + 1)
-            
-            RegSetDWord "HKLM\", "SYSTEM\CurrentControlSet\Control\Video\" & guid & "\0000\", "Acceleration.Level", 0  ' None
-            RegSetDWord "HKLM\", "SYSTEM\CurrentControlSet\Control\Video\" & guid & "\0000\", "DirectDraw", 1
-            RegSetDWord "HKLM\", "SYSTEM\CurrentControlSet\Control\Video\" & guid & "\0000\", "Direct3D", 1
-            RegSetDWord "HKLM\", "SYSTEM\CurrentControlSet\Control\Video\" & guid & "\0000\", "AGPTexture", 1
+    wmiReg.EnumKey HKEY_LOCAL_MACHINE, "SYSTEM\CurrentControlSet\Control\Video", videoSubkeys
+    
+    If IsArray(videoSubkeys) Then
+        For Each subkey In videoSubkeys
+            If Left(subkey, 1) = "{" Then
+                Dim childKeys, has0000
+                has0000 = False
+                wmiReg.EnumKey HKEY_LOCAL_MACHINE, "SYSTEM\CurrentControlSet\Control\Video\" & subkey, childKeys
+                If IsArray(childKeys) Then
+                    Dim ck
+                    For Each ck In childKeys
+                        If ck = "0000" Then has0000 = True
+                    Next
+                End If
+                
+                If has0000 Then
+                    Dim keyPath, descValue
+                    keyPath = "SYSTEM\CurrentControlSet\Control\Video\" & subkey & "\0000"
+                    wmiReg.GetStringValue HKEY_LOCAL_MACHINE, keyPath, "Device Description", descValue
+                    If Err.Number = 0 And Not IsNull(descValue) Then
+                        wmiReg.SetDWORDValue HKEY_LOCAL_MACHINE, keyPath, "Acceleration.Level", 0  ' None
+                        wmiReg.SetDWORDValue HKEY_LOCAL_MACHINE, keyPath, "DirectDraw", 1
+                        wmiReg.SetDWORDValue HKEY_LOCAL_MACHINE, keyPath, "Direct3D", 1
+                        wmiReg.SetDWORDValue HKEY_LOCAL_MACHINE, keyPath, "AGPTexture", 1
+                    End If
+                    Err.Clear
+                End If
+            End If
         Next
-        
-        fso.DeleteFile regPath
     End If
     
     RegSetDWord "HKLM\", "SOFTWARE\Microsoft\DirectDraw\", "ForceEmulation", 1
     RegSetDWord "HKLM\", "SOFTWARE\Microsoft\DirectSound\", "AccelerationLevel", 3  ' Standard
     
-    Set shell = Nothing
-    Set fso = Nothing
+    Set wmiReg = Nothing
     LogOK "DirectX reverted to server defaults (acceleration disabled)."
 End Sub
 
