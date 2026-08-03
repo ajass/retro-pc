@@ -1,7 +1,7 @@
 # Windows Server 2003 → Gaming Workstation Conversion Guide
 
-> Sources: overclock.net, hardforum.com, pravinmohite.wordpress.com, msfn.org, windowsworkstation.com (GitHub: pauljrowland/TheWindowsWorkstationProject)
-> Date: 2026-07-09
+> Sources: win2k3.msfn.org (original guide, archived), overclock.net, hardforum.com, pravinmohite.wordpress.com, msfn.org, windowsworkstation.com (GitHub: pauljrowland/TheWindowsWorkstationProject), prawaretech.com
+> Date: 2026-07-09 | Updated: 2026-08-02 — added MSFN helper utilities and original source links
 
 ## Why Server 2003 Instead of XP
 
@@ -270,3 +270,105 @@ XP missing stuff (add back to Server 2003):
 ### nLite (Pre-Install Alternative)
 
 nLite 1.4.9.3 can also perform the conversion pre-install by stripping server components and pre-configuring services. See nlite-configuration-guide.md. nLite is better if you want a custom ISO with components removed. xpconv is better if you want a quick post-install conversion with a GUI and undo capability.
+
+### win2003v145 — Workstation Easy Conversion exe
+
+Older alternative to xpconv. ~500KB RAR from the Overclock.net community thread. A simple exe that toggles hard-to-find workstation settings.
+
+**Download:** https://www.overclock.net/attachments/windows/30614-upgrade-windows-server-2003-xp-pro-win2003v145.rar
+
+### TweakUI 2.10 for Windows XP and Server 2003
+
+Microsoft PowerToy. Version 2.10 added official Server 2003 support. Exposes hidden system settings: mouse, Explorer, taskbar, auto-login, and more. This is the easiest way to configure autologon without editing registry keys manually.
+
+**Download (Wayback):** https://web.archive.org/web/20081222163910/http://download.microsoft.com/download/f/c/a/fca6767b-9ed9-45a6-b352-839afb2a2679/TweakUiPowertoySetup.exe
+
+Install to C:\Windows\System32\ and run from Start Menu or Control Panel.
+
+### Xteq X-Setup
+
+Advanced system tweaker — more powerful than TweakUI. Changes hidden registry settings through a plugin system. Runs on any Windows including Server 2003. Covers every aspect of the OS: performance, IE, shell, networking, security. Called the "ultimate tool for black belt system tuning."
+
+**Download (Wayback):** https://web.archive.org/web/20081222163910/http://www.xteq.com/products/xset/index.html
+
+Use this if you want fine-grained control beyond what xpconv or TweakUI offer.
+
+### UXTheme.dll Automatic Patcher (PatchXP)
+
+Patches uxtheme.dll to allow unsigned/custom visual styles on Server 2003. Includes a batch file and the PatchXP application for one-click patching. Ships with the original uxtheme.dll for rollback.
+
+**Download (Wayback):** https://web.archive.org/web/20081222165637/http://www.msfn.org/modules.php?modid=2&action=show&id=75
+
+Enable the Themes service first (Step 4), then patch. After patching, drop .msstyles files into C:\Windows\Resources\Themes\.
+
+### XP Games Installer
+
+Installs Solitaire, Minesweeper, Pinball, and Internet Games from Windows XP onto Server 2003. Requires both your Server 2003 CD and a Windows XP CD.
+
+**Download (Wayback):** https://web.archive.org/web/20081222165652/http://www.msfn.org/modules.php?modid=2&action=show&id=80
+
+**Manual install steps:**
+1. Extract the zip
+2. Copy all DLLs to C:\Windows\System32\Setup\
+3. Copy all INFs to C:\Windows\Inf\
+4. Open C:\Windows\Inf\sysoc.inf in Notepad and add:
+   ```
+   Games=ocgen2.dll,OcEntry,games.inf,,7
+   Pinball=ocgen2.dll,OcEntry,pinball.inf,,7
+   ZoneGames=zoneoc.dll,ZoneSetupProc,igames.inf,,7
+   ```
+5. Insert Server 2003 CD > Control Panel > Add or Remove Programs > Add/Remove Windows Components > double-click Accessories and Utilities > check Games > OK
+6. When prompted for a CD labeled "Unknown", swap in your Windows XP CD
+7. Ensure it points to \i386 on both CDs
+
+### Open Command Window Here (Server 2003 modified)
+
+PowerToy that adds "Open Command Window Here" to folder context menus. Modified by community member Toby B to work on Server 2003.
+
+**Download (Wayback):** https://web.archive.org/web/20081222163910/http://www.msfn.org/modules.php?modid=2&action=show&id=85
+
+### Registry Tweaks (small .reg files from MSFN)
+
+Three small registry files from the MSFN Tweaks page:
+
+1. **Add TweakUI shortcut to Control Panel** — assumes tweakui.exe is in %SystemRoot%\System32\
+   Download: https://web.archive.org/web/20081222163910/http://www.msfn.org/modules.php?modid=2&action=show&id=83
+
+2. **Add User Accounts shortcut to Control Panel** — alternative to running `rundll32 netplwiz.dll,UsersRunDll` or `control userpasswords2`
+   Download: https://web.archive.org/web/20081222163910/http://www.msfn.org/modules.php?modid=2&action=show&id=84
+
+3. **Fix MenuShowDelay bug** — Server 2003 has a bug causing short bursts of unresponsiveness when MenuShowDelay is set to 0. This .reg sets it to 8 (still effectively instant). Reboot required.
+   Download: https://web.archive.org/web/20081222163910/http://www.msfn.org/modules.php?modid=2&action=show&id=86
+
+---
+
+## Original Source: win2k3.msfn.org
+
+The canonical guide that started the Server 2003 workstation conversion scene. Hosted at win2k3.msfn.org (now offline, archived on Wayback Machine with 202 captures from Oct 2003 to May 2021).
+
+**Archived index:** https://web.archive.org/web/20081221105756/http://win2k3.msfn.org/
+
+**Sections:** New User, IE Enhanced Security, Sun Java, Shutdown Tracker, Graphics Acceleration, Sound Acceleration, Themes, Other Services, Advanced Configuration, DirectX 9.0, System Restore, Miscellaneous, XP Games, Themes Xtra, CTRL+ALT+DEL, Tweaks, Downloads.
+
+### PDF Versions
+
+The MSFN guide was also available as PDF (dated April 26, with clickable links and thumbnails):
+
+- **Lite PDF** (347 KB) — thumbnails only, no full images:
+  https://web.archive.org/web/20081222165637/http://www.msfn.org/modules.php?modid=2&action=show&id=81
+- **Full PDF** (892 KB) — full sized images plus thumbnails:
+  https://web.archive.org/web/20081222165637/http://www.msfn.org/modules.php?modid=2&action=show&id=82
+
+A copy is also on Scribd: https://www.scribd.com/doc/7231929/Windows-Server-2003-as-a-Workstation-Full
+
+### Proware Tech Mirror
+
+A mirror of essentially the same guide with full screenshots, still live:
+https://www.prowaretech.com/archive/WIN2K3PC/WIN2K3PC.htm
+
+### The Windows Workstation Project (successor site)
+
+Established 2008 as the community successor to the MSFN guide. Covers Server 2008, 2008R2, 2012, 2016-2019 — does NOT cover Server 2003 (the MSFN guide was the predecessor).
+
+- Site: https://www.windowsworkstation.com/
+- GitHub: https://github.com/pauljrowland/TheWindowsWorkstationProject
