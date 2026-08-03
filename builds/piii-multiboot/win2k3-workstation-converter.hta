@@ -937,16 +937,22 @@ End Sub
 ' --- Tab Switching ---
 
 Sub ShowTab(tabName)
-    Dim tabs, i
-    Set tabs = document.getElementsByClassName("tabcontent")
-    For i = 0 To tabs.length - 1
-        tabs(i).className = "tabcontent"
+    ' IE6/IE8 on Server 2003 does not support getElementsByClassName,
+    ' so we iterate manually via getElementsByTagName.
+    Dim allDivs, i
+    Set allDivs = document.getElementsByTagName("div")
+    For i = 0 To allDivs.length - 1
+        If allDivs(i).className = "tabcontent" Or allDivs(i).className = "tabcontent active" Then
+            allDivs(i).className = "tabcontent"
+        End If
     Next
     
-    Dim tabBtns, j
-    Set tabBtns = document.getElementsByClassName("tab")
-    For j = 0 To tabBtns.length - 1
-        tabBtns(j).className = "tab inactive"
+    Dim allSpans, j
+    Set allSpans = document.getElementsByTagName("span")
+    For j = 0 To allSpans.length - 1
+        If allSpans(j).className = "tab" Or allSpans(j).className = "tab active" Or allSpans(j).className = "tab inactive" Then
+            allSpans(j).className = "tab inactive"
+        End If
     Next
     
     document.getElementById(tabName).className = "tabcontent active"
