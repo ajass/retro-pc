@@ -456,28 +456,158 @@ Sub EnableDirectX()
     On Error Resume Next
     Log "Enabling DirectX and Hardware Acceleration..."
     
-    ' Enable hardware acceleration via registry
-    ' Display > Settings > Advanced > Troubleshoot > Full
-    RegSetString "HKCU\", "SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced\", "MaxtersCol", " "
+    ' --- 1. Set hardware acceleration to Full via display driver registry ---
+    ' The hardware acceleration slider in Display Properties writes to
+    ' the display driver's registry key. On Server 2003 the default is
+    ' "None" (level 0). We need "Full" (level 5).
+    '
+    ' The key is under HKLM\SYSTEM\CurrentControlSet\Control\Video\<GUID>\0000
+    ' but the GUID varies per driver. We also set the global override.
     
-    ' Enable DirectDraw, Direct3D, AGP Texture Acceleration
-    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\Direct3D\", "Acceleration", 1
-    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\DirectDraw\", "Acceleration", 1
+    Dim shell, fso, wmi, query, items, item, videoKey
+    Set shell = CreateObject("WScript.Shell")
+    Set fso = CreateObject("Scripting.FileSystemObject")
     
-    ' Force dxdiag settings
-    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\DirectX\", "ManagedLimited", 0
-    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\DirectX\", "InstalledVersion", 0
+    ' Method 1: Set acceleration level via the global DirectX override
+    ' HKLM\SOFTWARE\Microsoft\DirectDraw\ForceEmulation = 0 (no emulation)
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\DirectDraw\", "ForceEmulation", 0
     
-    ' Enable Direct3D acceleration
-    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\Direct3D\Drivers\", "SoftwareOnly", 0
+    ' Method 2: Set via the Display driver registry path
+    ' Enumerate display adapter keys under Control\Video
+    On Error Resume Next
+    Dim baseKey, subKeys, subKey, accelLevel, guidFound
+    baseKey = "HKLM\SYSTEM\CurrentControlSet\Control\Video\"
     
-    ' Enable sound acceleration to Full
-    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\DirectSound\", "AccelerationLevel", 0  ' 0 = Full, 1-3 = reduced
+    ' Try to find the active display adapter by reading the DeviceMap
+    Dim displayKey
+    On Error Resume Next
+    displayKey = shell.RegRead("HKLM\SYSTEM\CurrentControlSet\Control\Video\")
+    ' Can't enumerate via WshShell, so try WMI instead
     
-    ' Set hardware acceleration slider to Full via display settings
-    RegSetDWord "HKCU\", "Control Panel\Mouse\", "MouseSpeed", "2"
+    ' Method 3: Use WMI to find the display adapter and set its registry
+    Dim wmiSvc
+    Set wmiSvc = GetObject("winmgmts:\\.\root\cimv2")
+    query = "SELECT * FROM Win32_VideoController"
+    Set items = wmiSvc.ExecQuery(query)
     
-    LogOK "DirectX and Hardware Acceleration enabled (run dxdiag to verify)."
+    guidFound = False
+    For Each item In items
+        Dim pnpID, driverKey
+        pnpID = item.PNPDeviceID
+        Log "  Found display adapter: " & item.Name
+        
+        ' The Video registry key GUID is in HKLM\SYSTEM\CurrentControlSet\Control\Video
+        ' We need to find which subkey matches this adapter.
+        ' Try the approach of setting all Video\<GUID>\0000 keys
+    Next
+    
+    ' Method 4: Enumerate all Video subkeys and set Acceleration.Level on active ones
+    ' This is the most reliable approach - set it on all Video subkeys that have
+    ' a "Device Description" value (meaning they are real display adapters)
+    Dim regFile, regPath
+    regPath = fso.GetSpecialFolder(2) & "\dx_accel.reg"
+    Set regFile = fso.CreateTextFile(regPath, True)
+    
+    ' Export the Video registry tree so we can find the GUIDs
+    shell.Run "regedit /e """ & regPath & """ HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Video", 0, True
+    
+    Dim regContent, matches, match, guid
+    regContent = ""
+    If fso.FileExists(regPath) Then
+        Dim tf
+        Set tf = fso.OpenTextFile(regPath, 1)
+        regContent = tf.ReadAll
+        tf.Close
+    End If
+    
+    ' Parse GUIDs from the registry export
+    Dim regEx, matchColl
+    Set regEx = New RegExp
+    regEx.Global = True
+    regEx.IgnoreCase = True
+    regEx.Pattern = "\[HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Video\\\{[^\}]+\}\\0000\]"
+    
+    Set matchColl = regEx.Execute(regContent)
+    For Each match In matchColl
+        Dim fullKey
+        fullKey = match.Value
+        ' Extract just the GUID portion
+        Dim guidStart, guidEnd
+        guidStart = InStr(fullKey, "{")
+        guidEnd = InStr(fullKey, "}")
+        guid = Mid(fullKey, guidStart, guidEnd - guidStart + 1)
+        
+        Log "  Setting acceleration on Video\" & guid & "\0000..."
+        
+        ' Set Acceleration.Level = 5 (Full)
+        ' This is what the Troubleshoot slider writes
+        RegSetDWord "HKLM\", "SYSTEM\CurrentControlSet\Control\Video\" & guid & "\0000\", "Acceleration.Level", 5
+        
+        ' Also set the DXDiag override values
+        ' These force dxdiag to show acceleration as enabled
+        RegSetDWord "HKLM\", "SYSTEM\CurrentControlSet\Control\Video\" & guid & "\0000\", "DirectDraw", 0  ' 0 = enabled
+        RegSetDWord "HKLM\", "SYSTEM\CurrentControlSet\Control\Video\" & guid & "\0000\", "Direct3D", 0   ' 0 = enabled
+        RegSetDWord "HKLM\", "SYSTEM\CurrentControlSet\Control\Video\" & guid & "\0000\", "AGPTexture", 0 ' 0 = enabled
+        
+        guidFound = True
+    Next
+    
+    ' Clean up temp file
+    If fso.FileExists(regPath) Then
+        fso.DeleteFile regPath
+    End If
+    
+    If Not guidFound Then
+        LogSkip "Could not find display adapter GUID via registry export."
+        Log "  Please set manually: Desktop > Properties > Settings >"
+        Log "  Advanced > Troubleshoot > move slider to Full > OK"
+    End If
+    
+    ' --- 2. Force DirectX acceleration via DxDiag override registry keys ---
+    ' These are the keys that dxdiag reads to determine acceleration state
+    ' When greyed out in dxdiag, these values are often set to disable
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\DirectDraw\MostRecentApplication\", "DDWasDisabled", 0
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\Direct3D\MostRecentApplication\", "D3DWasDisabled", 0
+    
+    ' Remove any forced disable
+    RegDeleteValue "HKLM\", "SOFTWARE\Microsoft\DirectDraw\", "Emulation"
+    RegDeleteValue "HKLM\", "SOFTWARE\Microsoft\Direct3D\Drivers\", "SoftwareOnly"
+    
+    ' --- 3. Enable DirectDraw and Direct3D in the DirectX override ---
+    ' These are per-user DxDiag settings that can override the system defaults
+    RegSetDWord "HKCU\", "SOFTWARE\Microsoft\DirectDraw\", "Emulation", 0
+    RegSetDWord "HKCU\", "SOFTWARE\Microsoft\Direct3D\", "Emulation", 0
+    
+    ' --- 4. Enable sound acceleration to Full ---
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\DirectSound\", "AccelerationLevel", 0  ' 0 = Full
+    RegSetDWord "HKCU\", "SOFTWARE\Microsoft\DirectSound\", "AccelerationLevel", 0
+    
+    ' --- 5. Ensure DirectX is not in Safe Mode ---
+    ' HKLM\SOFTWARE\Microsoft\DirectX\InstalledVersion should be >= 4.09.0000.0904 for DX9
+    Dim dxVer
+    On Error Resume Next
+    dxVer = shell.RegRead("HKLM\SOFTWARE\Microsoft\DirectX\Version")
+    If Err.Number = 0 Then
+        Log "  Current DirectX version: " & dxVer
+        If InStr(dxVer, "4.09") = 0 Then
+            LogSkip "DirectX 9.0c not installed. Current: " & dxVer
+            Log "  Install DirectX 9.0c redistributable:"
+            Log "  https://web.archive.org/web/20081222163910/http://download.microsoft.com/download/c/1/f/c1fb09b0-8a8b-45ba-8bb0-64f60bd23175/directx_jun2008_redist.exe"
+        End If
+    Else
+        LogSkip "Could not read DirectX version."
+    End If
+    On Error GoTo 0
+    
+    Set shell = Nothing
+    Set fso = Nothing
+    
+    LogOK "DirectX registry settings applied."
+    Log "  IMPORTANT: Also do this manually (HTA cannot access the slider):"
+    Log "  Desktop > Properties > Settings > Advanced > Troubleshoot >"
+    Log "  move Hardware Acceleration slider to Full > OK"
+    Log "  Then run dxdiag > Display tab > click Enable on all 3 items."
+    Log "  If buttons still greyed out, install DirectX 9.0c redistributable."
 End Sub
 
 ' --- Performance ---
@@ -711,9 +841,48 @@ End Sub
 
 Sub UndoDirectX()
     Log "Reverting DirectX to default (disabled)..."
-    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\Direct3D\Drivers\", "SoftwareOnly", 1
+    Dim shell, fso, regPath, regContent, regEx, matchColl, match
+    Set shell = CreateObject("WScript.Shell")
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    
+    ' Find and revert all Video GUID acceleration levels
+    regPath = fso.GetSpecialFolder(2) & "\dx_undo.reg"
+    shell.Run "regedit /e """ & regPath & """ HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Video", 0, True
+    
+    If fso.FileExists(regPath) Then
+        Dim tf
+        Set tf = fso.OpenTextFile(regPath, 1)
+        regContent = tf.ReadAll
+        tf.Close
+        
+        Set regEx = New RegExp
+        regEx.Global = True
+        regEx.IgnoreCase = True
+        regEx.Pattern = "\[HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Video\\\{[^\}]+\}\\0000\]"
+        
+        Set matchColl = regEx.Execute(regContent)
+        For Each match In matchColl
+            Dim fullKey, guidStart, guidEnd, guid
+            fullKey = match.Value
+            guidStart = InStr(fullKey, "{")
+            guidEnd = InStr(fullKey, "}")
+            guid = Mid(fullKey, guidStart, guidEnd - guidStart + 1)
+            
+            RegSetDWord "HKLM\", "SYSTEM\CurrentControlSet\Control\Video\" & guid & "\0000\", "Acceleration.Level", 0  ' None
+            RegSetDWord "HKLM\", "SYSTEM\CurrentControlSet\Control\Video\" & guid & "\0000\", "DirectDraw", 1
+            RegSetDWord "HKLM\", "SYSTEM\CurrentControlSet\Control\Video\" & guid & "\0000\", "Direct3D", 1
+            RegSetDWord "HKLM\", "SYSTEM\CurrentControlSet\Control\Video\" & guid & "\0000\", "AGPTexture", 1
+        Next
+        
+        fso.DeleteFile regPath
+    End If
+    
+    RegSetDWord "HKLM\", "SOFTWARE\Microsoft\DirectDraw\", "ForceEmulation", 1
     RegSetDWord "HKLM\", "SOFTWARE\Microsoft\DirectSound\", "AccelerationLevel", 3  ' Standard
-    LogOK "DirectX reverted to server defaults."
+    
+    Set shell = Nothing
+    Set fso = Nothing
+    LogOK "DirectX reverted to server defaults (acceleration disabled)."
 End Sub
 
 Sub UndoPerformance()
