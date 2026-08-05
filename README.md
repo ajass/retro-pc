@@ -17,6 +17,8 @@ retro-pc/
     dos-3d-games-archive-sources.md
     dos-3d-games-popularity-ranking.md
     dos-3d-real-hardware-play-guide.md
+  references/
+    crt-flyback-crackle-repair.md
 ```
 
 ## Builds
@@ -44,6 +46,10 @@ DOS 3D-accelerated game research: master list, archive.org ISO sources, populari
 - [dos-3d-games-archive-sources.md](games/dos-3d-games-archive-sources.md) — Archive.org ISO sources for each game
 - [dos-3d-games-popularity-ranking.md](games/dos-3d-games-popularity-ranking.md) — Popularity rankings for streaming appeal
 - [dos-3d-real-hardware-play-guide.md](games/dos-3d-real-hardware-play-guide.md) — ISO prep, CD mounting, no-CD options on real hardware
+
+## References
+
+- [references/crt-flyback-crackle-repair.md](references/crt-flyback-crackle-repair.md) — Fix for CRT flyback transformer crackling/clicking (dust arcing): discharge, cleaning, solder inspection. Source: r/crtgaming thread on LG CRT with electric clicking and image flicker.
 
 ## Merged From
 
