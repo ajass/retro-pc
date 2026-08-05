@@ -84,6 +84,43 @@ voltage can be lethal. The anode MUST be discharged before any internal work.
 - **Dag ground** — the conductive coating on the outside of the CRT tube
   (graphite), connected to the chassis ground strap. Used as the discharge path.
 
+## Additional Causes and Prevention (from CRT repair community)
+
+The flyback transformer is not always the culprit. Other sources of the same
+crackling/arcing symptom:
+
+### CRT Socket (Neck Socket)
+
+- Humidity or corrosion on the CRT socket (the plastic socket that plugs onto
+  the neck of the tube, NOT the whole neck board) can cause arcing.
+- TV repair trade practice: replace the CRT socket (just the plastic socket
+  part) at the slightest incidence of arcing or corrosion. Do not try to clean
+  and reuse a corroded socket — replace it.
+- Leaky CRT sockets are a known cause of EEPROM data corruption in household
+  TVs. The RF noise from the arcing interferes with sensitive circuitry and can
+  corrupt EEPROM data. If you reprogram or replace the EEPROM without replacing
+  the CRT socket, the corruption will recur.
+
+### Anode Cap (Additional Detail)
+
+- A dirty or incorrectly fitted anode cap can cause the same arcing. Dust is
+  hygroscopic — it absorbs moisture and creates a low-resistance path from the
+  2nd anode to ground when damp.
+- After cleaning the anode cap and its seating area, apply a thin layer of
+  vaseline or silicone sealant around the cap to prevent moisture ingress.
+  This is especially important in humid climates.
+- Ensure the anode cap is properly seated and making full contact. A cap that
+  is loose or tilted will arc regardless of cleanliness.
+
+### Diagnostic Approach
+
+When the crackling persists after flyback cleaning, check in this order:
+1. CRT socket — inspect for corrosion, green deposits, or burn marks. Replace
+   the socket if any are found.
+2. Anode cap — verify clean seating, apply vaseline/silicone sealant.
+3. Flyback transformer — if both socket and anode cap are ruled out, the FBT
+   itself may have internal insulation breakdown and need replacement.
+
 ## Notes
 
 - This procedure applies to any CRT with flyback crackling, not just the LG
@@ -95,6 +132,8 @@ voltage can be lethal. The anode MUST be discharged before any internal work.
   update — no follow-up confirmation that the fix worked. However, the
   commenter (u/SWAG-MASTER_69) reports never having this problem return after
   a proper cleaning.
-- If cleaning does not resolve the issue, the flyback transformer itself may be
-  internally degraded (insulation breakdown) and require replacement. This is
-  more common in units stored in high humidity for long periods.
+- If cleaning does not resolve the issue, consider the additional causes above
+  (CRT socket, anode cap sealing) before assuming the flyback transformer
+  itself is internally degraded. Internal FBT insulation breakdown requiring
+  replacement is more common in units stored in high humidity for long periods,
+  but socket and anode cap issues are more common overall.
