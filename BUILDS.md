@@ -25,6 +25,15 @@ Current, past, and future retro PC builds.
 
 ---
 
+### Retro File Server
+- **Status:** File server LXC created (CT 116). Samba + nginx + tftpd-hpa installed and running. Win11 authenticated write share working. Guest share confirmed via smbclient. HTTP and TFTP verified. Retro machine testing pending.
+- **Architecture:** TrueNAS NFS export -> Proxmox /mnt/pve/retrorepo -> bind-mount into torrent LXC (/downloads/complete/retro) + file server LXC (/srv/retro). Samba + nginx + tftpd-hpa.
+- **Files:** builds/retro-file-server/
+- **Started:** 2026-08-06
+- **Remaining:** File server LXC creation, Samba/nginx/tftpd install, test from retro machines
+
+---
+
 ## Past
 
 *(none yet)*

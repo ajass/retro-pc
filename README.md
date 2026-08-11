@@ -17,6 +17,9 @@ retro-pc/
     dos-3d-games-archive-sources.md
     dos-3d-games-popularity-ranking.md
     dos-3d-real-hardware-play-guide.md
+  inventory/
+    INVENTORY.md            — Parts inventory by category (GPU, CPU, RAM, etc.)
+    DRIVERS.md              — Driver matrix: hardware matched to OS drivers
   references/
     crt-flyback-crackle-repair.md
 ```
@@ -50,6 +53,13 @@ DOS 3D-accelerated game research: master list, archive.org ISO sources, populari
 ## References
 
 - [references/crt-flyback-crackle-repair.md](references/crt-flyback-crackle-repair.md) — Fix for CRT flyback transformer crackling/clicking (dust arcing): discharge, cleaning, solder inspection. Source: r/crtgaming thread on LG CRT with electric clicking and image flicker.
+
+## Inventory (inventory/)
+
+Parts catalog and driver matrix for all retro hardware owned.
+
+- [inventory/INVENTORY.md](inventory/INVENTORY.md) — Full parts inventory by category: GPUs, CPUs, motherboards, RAM, sound cards, storage, networking, peripherals, monitors/CRTs, cables, software, cases/PSUs, tools, misc. Tracks quantity, condition, era, status (in-use/spare/for-sale/to-recycle), and location.
+- [inventory/DRIVERS.md](inventory/DRIVERS.md) — Driver matrix cross-referencing hardware against operating systems (DOS, Win98 SE, Win2003 R2, BeOS R5, Debian, Win10). Lists driver sources, local copies, and file server storage paths.
 
 ## Merged From
 
